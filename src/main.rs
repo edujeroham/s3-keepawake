@@ -398,6 +398,37 @@ struct App {
     allow_close: bool,
 }
 
+/// Muestra la ventana usando la API de Windows directamente. Con la ventana oculta, eframe no
+/// ejecuta update(), así que "Mostrar"/"Salir" de la bandeja no pueden depender de él.
+/// `activate`: traerla al frente (Mostrar). Si es false, solo la hace visible sin foco (Salir),
+/// para que eframe vuelva a ejecutar update() y cierre limpio quitando el ícono de la bandeja.
+fn win_show(activate: bool) {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOWNOACTIVATE,
+    };
+    unsafe {
+        if let Ok(h) = FindWindowW(None, w!("S3 Keep-Awake")) {
+            let _ = ShowWindow(h, if activate { SW_RESTORE } else { SW_SHOWNOACTIVATE });
+            if activate {
+                let _ = SetForegroundWindow(h);
+            }
+        }
+    }
+}
+
+/// Esconde la ventana con la API de Windows. Necesario porque, si se la mostró por fuera de
+/// egui, éste cree que sigue oculta y descarta como redundante un nuevo Visible(false).
+fn win_hide() {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, ShowWindow, SW_HIDE};
+    unsafe {
+        if let Ok(h) = FindWindowW(None, w!("S3 Keep-Awake")) {
+            let _ = ShowWindow(h, SW_HIDE);
+        }
+    }
+}
+
 /// Ícono 32x32 para la bandeja (círculo verde con onda de sonido).
 fn make_tray_icon() -> tray_icon::Icon {
     const N: u32 = 32;
@@ -491,18 +522,27 @@ impl eframe::App for App {
                     let mr = tray_icon::menu::MenuEvent::receiver();
                     while let Ok(ev) = mr.try_recv() {
                         if ev.id == show_id {
+                            win_show(true);
                             want_show.store(true, Ordering::Relaxed);
                         } else if ev.id == quit_id {
                             want_quit.store(true, Ordering::Relaxed);
+                            win_show(false); // despierta update() para cerrar limpio
+                            // red de seguridad: si no cerró solo en 2 s, salir igual
+                            std::thread::spawn(|| {
+                                std::thread::sleep(Duration::from_secs(2));
+                                std::process::exit(0);
+                            });
                         }
                     }
                     let tr = tray_icon::TrayIconEvent::receiver();
                     while let Ok(ev) = tr.try_recv() {
-                        if matches!(
-                            ev,
-                            tray_icon::TrayIconEvent::Click { .. }
-                                | tray_icon::TrayIconEvent::DoubleClick { .. }
-                        ) {
+                        if let tray_icon::TrayIconEvent::Click {
+                            button: tray_icon::MouseButton::Left,
+                            button_state: tray_icon::MouseButtonState::Up,
+                            ..
+                        } = ev
+                        {
+                            win_show(true);
                             want_show.store(true, Ordering::Relaxed);
                         }
                     }
@@ -527,6 +567,7 @@ impl eframe::App for App {
             self.save_now();
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            win_hide();
         }
 
         let sh = self.sh.clone();
