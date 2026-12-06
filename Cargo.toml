@@ -1,6 +1,6 @@
 [package]
 name = "s3-keepawake"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 description = "Mantiene despiertos parlantes con auto-apagado por silencio (probado con Beoplay S3) enviando un tono corto cuando detecta reposo."
 license = "MIT"
@@ -20,6 +20,7 @@ features = [
     "Win32_Media_Audio_Endpoints",
     "Win32_Devices_FunctionDiscovery",
     "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
 ]
 
 [profile.release]
