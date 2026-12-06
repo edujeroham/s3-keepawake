@@ -1,0 +1,8 @@
+# Compilación de Rust
+/target/
+
+# Archivos locales / temporales
+*.log
+*.pdb
+.vscode/
+.idea/
